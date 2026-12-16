@@ -1,0 +1,5 @@
+<library path="predictive_pursuit">
+  <class type="pb_omni_pid_pursuit_controller::PredictivePursuit" base_class_type="nav2_core::Controller">
+    <description>Two-stage holonomic trajectory sampling with swept braking checks.</description>
+  </class>
+</library>
