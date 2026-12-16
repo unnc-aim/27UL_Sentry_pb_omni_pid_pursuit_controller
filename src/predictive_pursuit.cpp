@@ -120,7 +120,7 @@ public:
     const double age = (now - stamp).seconds();
     const double dt = last_ ? (now.nanoseconds() - last_) * 1.e-9 : period_;
     if (
-      stamp.nanoseconds() <= 0 || age < -.05 || age >= .25 || !(dt > 0. && dt <= .25) ||
+      stamp.nanoseconds() <= 0 || age < -.05 || age >= .50 || !(dt > 0. && dt <= .50) ||
       path_.poses.empty() || path_.header.frame_id.empty() || pose.header.frame_id.empty() ||
       !std::isfinite(velocity.angular.z) || !map_->isCurrent()) {
       reset();
