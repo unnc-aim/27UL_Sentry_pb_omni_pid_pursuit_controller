@@ -24,26 +24,70 @@
 namespace
 {
 using namespace pb_omni_pid_pursuit_controller::predictive;
-struct Grid
+template <unsigned N>
+struct TestGrid
 {
-  std::array<unsigned char, 160 * 160> cells{};
+  static constexpr double HALF = N * .025;
+  std::array<unsigned char, N * N> cells{};
   double getResolution() const { return .05; }
   bool worldToMap(double x, double y, unsigned & i, unsigned & j) const
   {
-    if (x < -4. || y < -4. || x >= 4. || y >= 4.) {
+    if (x < -HALF || y < -HALF || x >= HALF || y >= HALF) {
       return false;
     }
-    i = static_cast<unsigned>((x + 4.) / .05);
-    j = static_cast<unsigned>((y + 4.) / .05);
+    i = static_cast<unsigned>((x + HALF) / .05);
+    j = static_cast<unsigned>((y + HALF) / .05);
     return true;
   }
   void mapToWorld(unsigned i, unsigned j, double & x, double & y) const
   {
-    x = -4. + (i + .5) * .05;
-    y = -4. + (j + .5) * .05;
+    x = -HALF + (i + .5) * .05;
+    y = -HALF + (j + .5) * .05;
   }
-  unsigned char getCost(unsigned i, unsigned j) const { return cells.at(160 * j + i); }
+  unsigned char getCost(unsigned i, unsigned j) const { return cells.at(N * j + i); }
 };
+using Grid = TestGrid<160>;
+
+TEST(Predictive, MatchSpeedHorizonAndStop)
+{
+  TestGrid<480> g;
+  Limits c;
+  c.speed = 4.5;
+  c.acceleration = 4.3;
+  c.deceleration = 4.5;
+  c.lateral = 5.5;
+  c.jerk = 16.;
+  c.radius = .392;
+  c.reaction = .5297348484848485 + .10;  // Include 100 ms of synthetic pose age.
+  State state;
+  double progress = 0.;
+  double distance = 0.;
+  int cruise = 0;
+  for (int k = 0; k < 100; ++k) {
+    Route route;
+    // Straight path in a rolling map centred on the simulated robot.
+    route.append({-distance, 0.});
+    route.append({20. - distance, 0.});
+    const auto v = state.command;
+    ASSERT_TRUE(choose(g, route, {}, v, c, 1. / 32., progress, state));
+    EXPECT_LE(state.command.length(), c.speed + 1.e-9);
+    EXPECT_NEAR(state.command.y, 0., 1.e-8);
+    if (state.command.x >= .99 * c.speed) {
+      ++cruise;
+    }
+    distance += state.command.x / 32.;
+  }
+  EXPECT_GT(cruise, 20);
+  // A newly unknown cell in the measured stopping corridor must block travel.
+  Route straight;
+  straight.append({0., 0.});
+  straight.append({20., 0.});
+  progress = 0.;
+  g.cells[240 * 480 + 330] = 255;
+  EXPECT_FALSE(choose(g, straight, {}, {4.5, 0.}, c, 1. / 32., progress, state));
+  EXPECT_DOUBLE_EQ(state.command.length(), 0.);
+}
+
 TEST(Predictive, CornerAndGoalBraking)
 {
   Route line, turn;

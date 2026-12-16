@@ -204,6 +204,12 @@ bool choose(
     return stop();
   }
   constexpr double h = .06;
+  constexpr int steps = 9;
+  // The current-pose search stays local to avoid jumps across path crossings.
+  // Predicted poses can advance farther than 2 m during delay and rollout.
+  const double horizon =
+    measured.length() * c.reaction + std::max(measured.length(), c.speed) * (steps * h);
+  const double preview_end = progress + std::max(2., horizon + look);
   double best = -std::numeric_limits<double>::infinity();
   State chosen{};
   const auto segment = [&](Vector from, Vector to) {
@@ -230,10 +236,10 @@ bool choose(
       Projection mid, end;
       double cost = 0.;
       bool blocked = false;
-      for (int j = 0; j < 9; ++j) {
+      for (int j = 0; j < steps; ++j) {
         Vector target = goal;
         if (j >= 4) {
-          auto proj = route.nearest(point, std::max(0., progress - .25), progress + 2.);
+          auto proj = route.nearest(point, std::max(0., progress - .25), preview_end);
           target = limit(add(proj.tangent * vmax, diff(proj.point, point) * 2.2), vmax);
         }
         predicted = predicted.step(target, h, c);
@@ -248,13 +254,13 @@ bool choose(
         cost = std::max(cost, double(grid.getCost(mx, my)));
         point = next;
         if (j == 3) {
-          mid = route.nearest(point, std::max(0., progress - .25), progress + 2.);
+          mid = route.nearest(point, std::max(0., progress - .25), preview_end);
         }
       }
       if (blocked || !segment(point, add(point, unit(v) * c.stop(v.length())))) {
         continue;
       }
-      end = route.nearest(point, std::max(0., progress - .25), progress + 2.);
+      end = route.nearest(point, std::max(0., progress - .25), preview_end);
       const auto change = diff(goal, state.command);
       const double score = 5. * ((end.s - progress) + .35 * (mid.s - progress)) - 2. * mid.d2 -
                            3. * end.d2 - .03 * change.dot(change) - .032 * std::max(0., cost - 90.);
